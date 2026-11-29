@@ -27,6 +27,7 @@ minutes. Results go to
     python batches.py --store names-data/batches --max-minutes 55
     python batches.py --stats
     python batches.py --retry-errors        # once everything has been tried
+    python batches.py --refresh-unknown     # re-probe registers whose batch starts are unknown
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ HEAD_LIMIT = 64 * 1024  # PDFsharp writes both within ~16 KB; other producers gi
 ANCHOR = re.compile(r"<a\b(?=[^>]*\bclass=['\"][^'\"]*\bopen_PDF_viewer\b)[^>]*\bhref=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>", re.I | re.S)
 TITLE = re.compile(r"class=['\"]file_title['\"]\s+data-title=['\"]([^'\"]+)['\"]", re.I)
 COUNT = re.compile(rb"/Count\s+(\d+)")
+LINEARIZED = re.compile(rb"<<[^>]*?/Linearized\s[^>]*?/N\s+(\d+)", re.S)
 BOOKMARK = re.compile(rb"/Title\s*(?:<([0-9A-Fa-f\s]+)>|\(([^)]*)\))")
 
 
@@ -150,13 +152,16 @@ def batch_pdfs(record_id: int) -> list[tuple[int, str]]:
 
 
 def root_page_count(head: bytes) -> int | None:
-    """/Count of the root /Type/Pages object (the one without /Parent)."""
+    """/Count of the root /Type/Pages object (the one without /Parent), else the
+    page count /N of a linearized PDF's first object, which other producers
+    write at the very start even when the page tree is at the end."""
     for chunk in head.split(b"endobj"):
         if re.search(rb"/Type\s*/Pages\b", chunk) and b"/Parent" not in chunk:
             m = COUNT.search(chunk)
             if m:
                 return int(m.group(1))
-    return None
+    m = LINEARIZED.search(head[:4096])
+    return int(m.group(1)) if m else None
 
 
 def first_image(head: bytes) -> int | None:
@@ -222,6 +227,8 @@ def main() -> None:
     parser.add_argument("--max-minutes", type=float)
     parser.add_argument("--stats", action="store_true")
     parser.add_argument("--retry-errors", action="store_true", help="probe again registers whose last attempt failed")
+    parser.add_argument("--refresh-unknown", action="store_true",
+                        help="probe again registers with several batches whose start pages are not all known")
     parser.add_argument("--workers", type=int, default=1,
                         help="registers probed at once (request starts stay >= 1.25 s apart)")
     args = parser.parse_args()
@@ -251,6 +258,8 @@ def main() -> None:
         # A register is done once any attempt succeeded; --retry-errors only
         # retries registers that never succeeded (same rule as names.load_done).
         done = names.load_done(folder, args.retry_errors)
+        if args.refresh_unknown:
+            done = done - unknown_starts(folder)
         todo = [r for r in records if r not in done]
         if args.limit and len(todo) > args.limit:
             todo = [todo[int(i * len(todo) / args.limit)] for i in range(args.limit)] if args.sample else todo[: args.limit]
@@ -262,6 +271,18 @@ def main() -> None:
             if not crawl(todo, sink, county["name"], deadline, max(1, args.workers)):
                 print("Time budget reached; run again to resume.")
                 return
+
+
+def unknown_starts(folder: Path) -> set[int]:
+    """Registers whose latest successful probe has several batches but not every
+    start page known (so their images get no viewer link)."""
+    import names_export
+    latest: dict[int, dict] = {}
+    for item in names.county_items(folder):
+        if not item.get("error"):
+            latest[item["id"]] = item
+    return {rid for rid, item in latest.items() if len(item.get("batches", [])) > 1
+            and any(start is None for _, start in names_export.batch_starts(item["batches"]))}
 
 
 def register_status(folder: Path) -> dict[int, bool]:
