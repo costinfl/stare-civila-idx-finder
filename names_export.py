@@ -119,7 +119,10 @@ def event_code(event: str, act: str, register_title: str) -> str:
 def batch_starts(batches: list) -> list[list]:
     """[[mediaId, first image number or None], ...] from batches.py's
     [mediaId, name, page count, first image] lists. The first batch starts at
-    image 1; a missing start is derived from the previous batch's start + count."""
+    image 1; a missing start is derived from the previous batch's start + count,
+    else taken from the file names when they clearly number the first image of
+    each batch (…_0001.pdf, …_0066.pdf: first is 1, increasing, not 1, 2, 3…)."""
+    named = name_starts([name for _media, name, _count, _start in batches])
     out, previous = [], None
     for index, (media_id, _name, count, start) in enumerate(batches):
         if start is None:
@@ -127,9 +130,26 @@ def batch_starts(batches: list) -> list[list]:
                 start = 1
             elif previous and previous[0] is not None and previous[1] is not None:
                 start = previous[0] + previous[1]
+            elif named:
+                start = named[index]
         out.append([media_id, start])
         previous = (start, count)
     return out
+
+
+def name_starts(names: list[str]) -> list[int] | None:
+    """First image numbers written in the batch file names, if they look like that."""
+    numbers = []
+    for name in names:
+        m = re.search(r"_(\d+)\.pdf$", name, re.I)
+        if not m:
+            return None
+        numbers.append(int(m.group(1)))
+    if len(numbers) < 2 or numbers[0] != 1 or any(b <= a for a, b in zip(numbers, numbers[1:])):
+        return None
+    if numbers == list(range(1, len(numbers) + 1)):
+        return None  # _1, _2, _3: batch numbers, not image numbers
+    return numbers
 
 
 def image_page(starts: list[list], image: int):

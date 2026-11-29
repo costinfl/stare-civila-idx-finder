@@ -15,6 +15,10 @@ on:
       chunks:
         description: "Number of 55-minute chunks to run"
         default: "5"
+      refresh_unknown:
+        description: "Re-probe registers whose batch start pages are unknown (one chunk), e.g. after a probe improvement"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -47,7 +51,7 @@ jobs:
           git -C names-data config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           echo "started=$(date -u +%Y%m%dT%H%M%SZ)" >> "$GITHUB_OUTPUT"
           for chunk in $(seq 1 "${{ inputs.chunks || 5 }}"); do
-            python batches.py --store names-data/batches --workers 3 --max-minutes 55 | tail -n 3
+            python batches.py --store names-data/batches --workers 3 --max-minutes 55 ${{ inputs.refresh_unknown && '--refresh-unknown' || '' }} | tail -n 3
             git -C names-data add batches
             if git -C names-data diff --cached --quiet; then
               echo "Nothing new; every register is done or unreachable."
@@ -60,6 +64,8 @@ jobs:
             # Refresh the site now rather than at the end of the run. A deploy
             # failing to start must not stop the crawl.
             gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" || echo "::warning::Could not start a Pages deploy"
+            # A refresh probes each unknown register once; registers that stay unknown would only be probed again.
+            if [ "${{ inputs.refresh_unknown }}" = "true" ]; then break; fi
           done
           python batches.py --store names-data/batches --stats
       - name: Retry failed registers once everything has been tried
