@@ -12,7 +12,8 @@ same county are merged (a city is often both a municipality and a locality).
     python places_build.py            # ~43 small queries, one a minute (~45 min)
                                       # rerun to resume: idx_store/places_cache/ keeps each county
 
-Output: {"generated_at", "source", "languages", "places": [[qid, ro_name, county, {lang: [names]}], ...]}
+Output: {"generated_at", "source", "languages", "places": [[qid, ro_name, county, {lang: [names]}, [lat, lon] | null], ...]}
+(coordinates from Wikidata P625, for the map on the Names tab)
 """
 
 from __future__ import annotations
@@ -83,6 +84,24 @@ def labels_query() -> str:
   ?item wdt:P31 ?cls ; wdt:P17 wd:Q218 ; rdfs:label ?label .
   FILTER(LANG(?label) IN ({langs}))
 }}"""
+
+
+def coords_query() -> str:
+    return f"""SELECT ?item ?coord WHERE {{
+  VALUES ?cls {{ {CLASSES} }}
+  ?item wdt:P31 ?cls ; wdt:P17 wd:Q218 ; wdt:P625 ?coord .
+}}"""
+
+
+def parse_point(value: str) -> list[float] | None:
+    """'Point(23.45 46.07)' (longitude latitude) -> [46.07, 23.45], rounded (~10 m)."""
+    m = re.fullmatch(r"(?i)\s*Point\(\s*([-\d.eE]+)\s+([-\d.eE]+)\s*\)\s*", value)
+    if not m:
+        return None
+    lon, lat = float(m.group(1)), float(m.group(2))
+    if not (43 <= lat <= 49 and 20 <= lon <= 30.5):  # outside Romania: a wrong or foreign coordinate
+        return None
+    return [round(lat, 4), round(lon, 4)]
 
 
 def sparql(query: str) -> list[dict]:
@@ -167,6 +186,18 @@ def main() -> None:
         time.sleep(PAUSE)
         label_rows = sparql(labels_query())
         labels_file.write_text(json.dumps(label_rows, ensure_ascii=False), encoding="utf-8")
+    coords_file = CACHE / "_coords.json"
+    if coords_file.exists():
+        coord_rows = json.loads(coords_file.read_text(encoding="utf-8"))
+    else:
+        time.sleep(PAUSE)
+        coord_rows = sparql(coords_query())
+        coords_file.write_text(json.dumps(coord_rows, ensure_ascii=False), encoding="utf-8")
+    coords: dict[str, list[float]] = {}
+    for row in coord_rows:
+        point = parse_point(row["coord"]["value"])
+        if point:
+            coords.setdefault(row["item"]["value"].rsplit("/", 1)[-1], point)
     labels: dict[str, dict[str, str]] = {}
     for row in label_rows:
         labels.setdefault(row["item"]["value"].rsplit("/", 1)[-1], {})[row["label"]["xml:lang"]] = row["label"]["value"].strip()
@@ -176,7 +207,8 @@ def main() -> None:
         ro = labels.get(item_id, {}).get("ro")
         if not ro or not is_clean(ro):
             continue
-        entry = places.setdefault((county, ro), {"qid": item_id, "names": {}})
+        entry = places.setdefault((county, ro), {"qid": item_id, "names": {}, "coord": None})
+        entry["coord"] = entry["coord"] or coords.get(item_id)
         label_lang = {name: lang for lang, name in labels.get(item_id, {}).items() if lang != "ro"}
         all_names = {name for names in item["names"].values() for name in names}
         for name in all_names:
@@ -200,7 +232,7 @@ def main() -> None:
     rows = []
     for (county, ro), entry in sorted(places.items(), key=lambda x: (x[0][0], fold(x[0][1]))):
         names = {lang: sorted(v) for lang in PRIORITY if (v := entry["names"].get(lang))}
-        rows.append([entry["qid"], ro, county, names])
+        rows.append([entry["qid"], ro, county, names, entry["coord"]])
     OUT.write_text(json.dumps({
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "source": "Wikidata (CC0), https://www.wikidata.org/",
@@ -208,7 +240,8 @@ def main() -> None:
         "places": rows,
     }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     with_names = sum(1 for r in rows if r[3])  # noqa: E501
-    print(f"{len(rows)} places ({with_names} with other names) -> {OUT.relative_to(ROOT)} ({OUT.stat().st_size / 1e6:.1f} MB)")
+    located = sum(1 for r in rows if r[4])
+    print(f"{len(rows)} places ({with_names} with other names, {located} with coordinates) -> {OUT.relative_to(ROOT)} ({OUT.stat().st_size / 1e6:.1f} MB)")
 
 
 if __name__ == "__main__":
