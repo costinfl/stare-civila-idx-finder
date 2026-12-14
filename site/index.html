@@ -72,6 +72,11 @@
     .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--ink); color:var(--paper); padding:8px 14px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
     .toast.show { opacity:1; }
     [hidden] { display:none !important; }
+    #n-map { height:420px; border-radius:8px; border:1px solid var(--line); margin-bottom:6px; }
+    #n-map-wrap { margin-bottom:14px; }
+    #n-map-unplaced .u { white-space:nowrap; }
+    .leaflet-container { font:inherit; }
+    .leaflet-popup-content button.link { font-size:13px; }
     @media (max-width:860px) { .filters.names { grid-template-columns:1fr 1fr 1fr; } }
     @media (max-width:760px) {
       main { padding:18px 16px 40px; }
@@ -83,6 +88,7 @@
       tr { border-bottom:1px solid var(--line); padding:8px 0; }
       td { border:0; padding:2px 0; }
       td.call { white-space:normal; word-break:break-all; }
+      #n-map { height:300px; }
     }
   </style>
 </head>
@@ -115,7 +121,7 @@
       </div>
       <div class="meta">
         <span id="n-count" role="status" aria-live="polite"></span>
-        <span class="actions"><label class="check"><input id="n-hist" type="checkbox" checked> <span data-i18n="hist"></span></label><label class="check"><input id="n-exact" type="checkbox"> <span data-i18n="exact"></span></label><button id="n-csv" disabled data-i18n="csv"></button></span>
+        <span class="actions"><label class="check"><input id="n-hist" type="checkbox" checked> <span data-i18n="hist"></span></label><label class="check"><input id="n-exact" type="checkbox"> <span data-i18n="exact"></span></label><button id="n-map-btn" type="button" disabled aria-pressed="false" data-i18n="showMap"></button><button id="n-csv" disabled data-i18n="csv"></button></span>
       </div>
       <div class="hint" id="n-gen-link" hidden></div>
       <div class="hint" data-i18n="hintNames"></div>
@@ -131,6 +137,11 @@
       </details>
     </section>
     <section class="panel">
+      <div id="n-map-wrap" hidden>
+        <div id="n-map"></div>
+        <p class="hint" id="n-map-note"></p>
+        <div class="hint" id="n-map-unplaced"></div>
+      </div>
       <div class="banner" id="n-banner" hidden><span id="n-banner-text"></span><button class="link" id="n-back" data-i18n="back"></button></div>
       <div class="table-wrap">
         <table>
@@ -177,7 +188,7 @@ const I18N = {
     lblName: "Nume", phName: "ex. Popescu Ion, Schöfer, Kovács", lblPlace: "Localitate", phPlace: "ex. Ploiești",
     lblCounty: "Județ", allCounties: "Toate județele", lblEvent: "Eveniment", evAll: "Toate", evB: "Naștere", evM: "Căsătorie", evD: "Deces", evO: "Altele",
     evEngagement: "Logodnă", evDivorce: "Divorț", evBaptism: "Botez", evConfirmation: "Confirmare", evAdoption: "Adopție", evVaccination: "Vaccinare", evTranscription: "Transcriere", evRecord: "Proces-verbal", evCorrection: "Rectificare", evExtract: "Extras de act",
-    lblFrom: "Din anul", lblTo: "Până în anul", exact: "Ortografie exactă", csv: "Descarcă CSV",
+    lblFrom: "Din anul", lblTo: "Până în anul", exact: "Ortografie exactă", csv: "Descarcă CSV", showMap: "Afișează pe hartă", hideMap: "Ascunde harta", mapEntries: "{n} intrări", mapSearchPlace: "Caută doar în această localitate", mapNote: "Pe hartă: {placed} din {total} rezultate, în {places} localități. Harta arată doar locurile din registrele care au index IDX; o zonă goală poate însemna lipsa indexului, nu lipsa numelui.", mapUnplaced: "Nu apar pe hartă {n} rezultate din {m} locuri (localitate dispărută, scriere neidentificată sau fără coordonate):", mapMore: " … și încă {k}.", mapNoPlace: "(fără localitate)", mapError: "Harta nu a putut fi încărcată ({e}).",
     hintNames: "Fiecare cuvânt se potrivește cu începutul unei părți din nume, fără diacritice. Variantele de scriere uzuale sunt incluse (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru) – bifați „Ortografie exactă” pentru a le exclude. Folosiți cel puțin 3 litere. Puteți căuta și doar după localitate; sunt incluse și numele istorice ale localității (ex. Salonta – Nagyszalonta). Județul, anii și evenimentul restrâng rezultatele.",
     thCounty: "Județ", thIndexed: "Registre indexate", thNames: "Nume", thLastRun: "Ultima rulare",
     thName: "Nume", thEvent: "Eveniment", thDate: "Data", thPlace: "Localitate", thAct: "Act · pagină", thRegister: "Registru", thImage: "Imagine registru", openRegister: "Deschide registrul pe site-ul Arhivelor", imageTitle: "Deschide imaginea {g} — lotul {b}, pagina {p} — în vizualizatorul Arhivelor",
@@ -210,7 +221,7 @@ const I18N = {
     lblName: "Name", phName: "e.g. Popescu Ion, Schöfer, Kovács", lblPlace: "Place", phPlace: "e.g. Ploiești",
     lblCounty: "County", allCounties: "All counties", lblEvent: "Event", evAll: "All", evB: "Birth", evM: "Marriage", evD: "Death", evO: "Others",
     evEngagement: "Engagement", evDivorce: "Divorce", evBaptism: "Baptism", evConfirmation: "Confirmation", evAdoption: "Adoption", evVaccination: "Vaccination", evTranscription: "Transcription", evRecord: "Official report", evCorrection: "Correction", evExtract: "Extract",
-    lblFrom: "From year", lblTo: "To year", exact: "Exact spelling", csv: "Download CSV",
+    lblFrom: "From year", lblTo: "To year", exact: "Exact spelling", csv: "Download CSV", showMap: "Display on map", hideMap: "Hide map", mapEntries: "{n} entries", mapSearchPlace: "Search only this place", mapNote: "On the map: {placed} of {total} results, in {places} places. The map only shows places of registers that have an IDX index; an empty area can mean no index there, not no such name.", mapUnplaced: "Not on the map: {n} results from {m} places (vanished settlement, unrecognised spelling or no coordinates):", mapMore: " … and {k} more.", mapNoPlace: "(no place)", mapError: "The map could not be loaded ({e}).",
     hintNames: "Each word matches the start of a name part, ignoring diacritics. Common spelling variants are included (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru); tick “Exact spelling” to leave them out. Use at least 3 letters. You can also search by place alone; the place’s historical names are included (e.g. Salonta – Nagyszalonta). County, years and event narrow the results.",
     thCounty: "County", thIndexed: "Registers indexed", thNames: "Names", thLastRun: "Last crawled",
     thName: "Name", thEvent: "Event", thDate: "Date", thPlace: "Place", thAct: "Act · page", thRegister: "Register", thImage: "Record image", openRegister: "Open the register on the Archives’ site", imageTitle: "Open image {g} — batch {b}, page {p} — in the Archives’ viewer",
@@ -243,7 +254,7 @@ const I18N = {
     lblName: "Név", phName: "pl. Kovács István, Popescu Ion", lblPlace: "Helység", phPlace: "pl. Nagyszalonta",
     lblCounty: "Megye", allCounties: "Minden megye", lblEvent: "Esemény", evAll: "Mind", evB: "Születés", evM: "Házasság", evD: "Halálozás", evO: "Egyéb",
     evEngagement: "Eljegyzés", evDivorce: "Válás", evBaptism: "Keresztelés", evConfirmation: "Bérmálás", evAdoption: "Örökbefogadás", evVaccination: "Oltás", evTranscription: "Átírás", evRecord: "Jegyzőkönyv", evCorrection: "Helyesbítés", evExtract: "Kivonat",
-    lblFrom: "Évtől", lblTo: "Évig", exact: "Pontos írásmód", csv: "CSV letöltése",
+    lblFrom: "Évtől", lblTo: "Évig", exact: "Pontos írásmód", csv: "CSV letöltése", showMap: "Megjelenítés térképen", hideMap: "Térkép elrejtése", mapEntries: "{n} bejegyzés", mapSearchPlace: "Keresés csak ebben a helységben", mapNote: "A térképen: {total} találatból {placed}, {places} helységben. A térkép csak az IDX-mutatóval rendelkező anyakönyvek helyeit mutatja; az üres terület jelentheti azt is, hogy ott nincs mutató, nem csak azt, hogy nincs ilyen név.", mapUnplaced: "Nem szerepel a térképen {m} helyről {n} találat (megszűnt település, fel nem ismert írásmód vagy hiányzó koordináták):", mapMore: " … és még {k}.", mapNoPlace: "(helység nélkül)", mapError: "A térkép nem tölthető be ({e}).",
     hintNames: "Minden szó egy névrész elejére illeszkedik, ékezetektől függetlenül. A gyakori írásváltozatok is szerepelnek (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru) – a „Pontos írásmód” bejelölésével kizárhatók. Legalább 3 betűt használjon. Csak helységre is kereshet; a helység történelmi nevei is szerepelnek (pl. Salonta – Nagyszalonta). A megye, az évek és az esemény szűkítik a találatokat.",
     thCounty: "Megye", thIndexed: "Feldolgozott anyakönyvek", thNames: "Nevek", thLastRun: "Utolsó futás",
     thName: "Név", thEvent: "Esemény", thDate: "Dátum", thPlace: "Helység", thAct: "Bejegyzés · oldal", thRegister: "Anyakönyv", thImage: "Anyakönyvi kép", openRegister: "Az anyakönyv megnyitása a Levéltár oldalán", imageTitle: "A(z) {g}. kép megnyitása — {b}. köteg, {p}. oldal — a Levéltár megjelenítőjében",
@@ -276,7 +287,7 @@ const I18N = {
     lblName: "Name", phName: "z. B. Popescu Ion, Schöfer, Kovács", lblPlace: "Ort", phPlace: "z. B. Hermannstadt",
     lblCounty: "Kreis", allCounties: "Alle Kreise", lblEvent: "Ereignis", evAll: "Alle", evB: "Geburt", evM: "Heirat", evD: "Tod", evO: "Sonstige",
     evEngagement: "Verlobung", evDivorce: "Scheidung", evBaptism: "Taufe", evConfirmation: "Firmung", evAdoption: "Adoption", evVaccination: "Impfung", evTranscription: "Übertragung", evRecord: "Protokoll", evCorrection: "Berichtigung", evExtract: "Auszug",
-    lblFrom: "Ab Jahr", lblTo: "Bis Jahr", exact: "Exakte Schreibweise", csv: "CSV herunterladen",
+    lblFrom: "Ab Jahr", lblTo: "Bis Jahr", exact: "Exakte Schreibweise", csv: "CSV herunterladen", showMap: "Auf der Karte zeigen", hideMap: "Karte ausblenden", mapEntries: "{n} Einträge", mapSearchPlace: "Nur in diesem Ort suchen", mapNote: "Auf der Karte: {placed} von {total} Ergebnissen, in {places} Orten. Die Karte zeigt nur Orte von Registern mit IDX-Verzeichnis; eine leere Gegend kann heißen, dass es dort kein Verzeichnis gibt, nicht dass der Name fehlt.", mapUnplaced: "Nicht auf der Karte: {n} Ergebnisse aus {m} Orten (verschwundener Ort, unbekannte Schreibweise oder keine Koordinaten):", mapMore: " … und {k} weitere.", mapNoPlace: "(ohne Ort)", mapError: "Die Karte konnte nicht geladen werden ({e}).",
     hintNames: "Jedes Wort passt auf den Anfang eines Namensteils, ohne Rücksicht auf diakritische Zeichen. Übliche Schreibvarianten sind eingeschlossen (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru) – mit „Exakte Schreibweise“ werden sie ausgeschlossen. Verwenden Sie mindestens 3 Buchstaben. Sie können auch nur nach einem Ort suchen; seine historischen Namen sind eingeschlossen (z. B. Sibiu – Hermannstadt). Kreis, Jahre und Ereignis grenzen die Ergebnisse ein.",
     thCounty: "Kreis", thIndexed: "Erfasste Register", thNames: "Namen", thLastRun: "Letzter Lauf",
     thName: "Name", thEvent: "Ereignis", thDate: "Datum", thPlace: "Ort", thAct: "Eintrag · Seite", thRegister: "Register", thImage: "Registerbild", openRegister: "Register auf der Website des Archivs öffnen", imageTitle: "Bild {g} öffnen — Teil {b}, Seite {p} — im Betrachter des Archivs",
@@ -309,7 +320,7 @@ const I18N = {
     lblName: "İsim", phName: "örn. Popescu Ion, Schöfer, Kovács", lblPlace: "Yer", phPlace: "örn. Constanța",
     lblCounty: "İl (județ)", allCounties: "Tüm iller", lblEvent: "Olay", evAll: "Tümü", evB: "Doğum", evM: "Evlilik", evD: "Ölüm", evO: "Diğer",
     evEngagement: "Nişan", evDivorce: "Boşanma", evBaptism: "Vaftiz", evConfirmation: "Konfirmasyon", evAdoption: "Evlat edinme", evVaccination: "Aşı", evTranscription: "Kayıt aktarımı", evRecord: "Tutanak", evCorrection: "Düzeltme", evExtract: "Suret",
-    lblFrom: "Başlangıç yılı", lblTo: "Bitiş yılı", exact: "Tam yazım", csv: "CSV indir",
+    lblFrom: "Başlangıç yılı", lblTo: "Bitiş yılı", exact: "Tam yazım", csv: "CSV indir", showMap: "Haritada göster", hideMap: "Haritayı gizle", mapEntries: "{n} kayıt", mapSearchPlace: "Yalnızca bu yerde ara", mapNote: "Haritada: {total} sonuçtan {placed} tanesi, {places} yerde. Harita yalnızca IDX dizini olan defterlerin yerlerini gösterir; boş bir bölge, orada dizin olmadığı anlamına da gelebilir.", mapUnplaced: "Haritada yok: {m} yerden {n} sonuç (artık var olmayan yer, tanınmayan yazım veya koordinat yok):", mapMore: " … ve {k} tane daha.", mapNoPlace: "(yer yok)", mapError: "Harita yüklenemedi ({e}).",
     hintNames: "Her kelime, aksan işaretlerinden bağımsız olarak bir isim parçasının başıyla eşleşir. Yaygın yazım çeşitleri de dahildir (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru); bunları hariç tutmak için “Tam yazım”ı işaretleyin. En az 3 harf kullanın. Yalnızca yer adıyla da arayabilirsiniz; yerin tarihî adları da dahildir (örn. Constanța – Köstence). İl, yıllar ve olay sonuçları daraltır.",
     thCounty: "İl", thIndexed: "Dizinlenen defterler", thNames: "İsimler", thLastRun: "Son tarama",
     thName: "İsim", thEvent: "Olay", thDate: "Tarih", thPlace: "Yer", thAct: "Kayıt · sayfa", thRegister: "Defter", thImage: "Defter görüntüsü", openRegister: "Defteri Arşiv sitesinde aç", imageTitle: "{g}. görüntüyü aç — {b}. parça, {p}. sayfa — Arşiv görüntüleyicisinde",
@@ -342,7 +353,7 @@ const I18N = {
     lblName: "İsim", phName: "meselâ Popescu Ion, Schöfer, Kovács", lblPlace: "Yer", phPlace: "meselâ Medgidia",
     lblCounty: "Vilâyet (județ)", allCounties: "Bütün vilâyetler", lblEvent: "Vaqia", evAll: "Episi", evB: "Doğum", evM: "Evlenüv", evD: "Ölüm", evO: "Digerleri",
     evEngagement: "Nişan", evDivorce: "Boşanuv", evBaptism: "Vaftiz", evConfirmation: "Konfirmatsiya", evAdoption: "Evlât aluv", evVaccination: "Aşı", evTranscription: "Qayd köçürüvi", evRecord: "Protokol", evCorrection: "Tüzetüv", evExtract: "Suret",
-    lblFrom: "Yıldan", lblTo: "Yılğa qadar", exact: "Tam yazılış", csv: "CSV yükle",
+    lblFrom: "Yıldan", lblTo: "Yılğa qadar", exact: "Tam yazılış", csv: "CSV yükle", showMap: "Haritada köster", hideMap: "Haritanı gizle", mapEntries: "{n} qayd", mapSearchPlace: "Tek bu yerde qıdır", mapNote: "Haritada: {total} neticeden {placed}, {places} yerde. Harita tek IDX fihristi olğan defterlerniñ yerlerini köstere; boş bir yer anda fihrist olmağanını da añlatabilir.", mapUnplaced: "Haritada yoq: {m} yerden {n} netice (endi olmağan yer, tanılmağan yazılış ya da koordinatlar yoq):", mapMore: " … ve daa {k}.", mapNoPlace: "(yersiz)", mapError: "Harita yüklenmedi ({e}).",
     hintNames: "Er söz, diakritik işaretlerge baqmadan, isim parçasınıñ başına uyğun kele. Keñ tarqalğan yazılış variantları da kirsetile (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru); olarnı çıqarmaq içün «Tam yazılış»nı belgileñiz. Eñ az 3 arif qullanıñız. Tek yer adı boyunca da qıdırıp olasıñız; yerniñ tarihiy adları da kirsetile (meselâ Medgidia – Mecidiye). Vilâyet, yıllar ve vaqia neticelerni tarlata.",
     thCounty: "Vilâyet", thIndexed: "Fihristlengen defterler", thNames: "İsimler", thLastRun: "Soñki tarama",
     thName: "İsim", thEvent: "Vaqia", thDate: "Tarih", thPlace: "Yer", thAct: "Qayd · saife", thRegister: "Defter", thImage: "Defter resmi", openRegister: "Defterni Arhiv saytında aç", imageTitle: "{g}-nci resimni aç — {b}-nci qısım, {p}-nci saife — Arhivniñ körüvcisinde",
@@ -375,7 +386,7 @@ const I18N = {
     lblName: "Anav", phName: "sar Popescu Ion, Schöfer, Kovács", lblPlace: "Than", phPlace: "sar Ploiești",
     lblCounty: "Judèco", allCounties: "Sa e judècura", lblEvent: "So kerdilo", evAll: "Sa", evB: "Biandipen", evM: "Abijav", evD: "Meriben", evO: "Aver",
     evEngagement: "Mangavipen", evDivorce: "Ulavipen", evBaptism: "Bolipen", evConfirmation: "Konfirmàcia", evAdoption: "Adòpcia", evVaccination: "Vakcìna", evTranscription: "Transkrìpcia", evRecord: "Procès-vèrbalo", evCorrection: "Lačharipen", evExtract: "Ekstràkto",
-    lblFrom: "Katar o berš", lblTo: "Ži ko berš", exact: "Čačo ramosaripen", csv: "Ćhin o CSV",
+    lblFrom: "Katar o berš", lblTo: "Ži ko berš", exact: "Čačo ramosaripen", csv: "Ćhin o CSV", showMap: "Sikav pe hàrta", hideMap: "Garav i hàrta", mapEntries: "{n} ramosaripena", mapSearchPlace: "Rode numa ande kadava than", mapNote: "Pe hàrta: {placed} katar {total} rezultatura, ande {places} thana. I hàrta sikavel numa e thana e registrenqe kaj si len IDX indèkso; jekh čučo than šaj sikavel kaj odoj nane indèkso, na kaj nane kodo anav.", mapUnplaced: "Nane pe hàrta: {n} rezultatura andar {m} thana (than kaj našadilo, ramosaripen bi prindžardo vaj bi koordinatenqo):", mapMore: " … thaj vi {k}.", mapNoPlace: "(bi thanesqo)", mapError: "I hàrta našti ladisardili ({e}).",
     hintNames: "Svako lav maladjol e anavesqe kotoresqe anglune grafemenca, bi diakritikonenqo. Vi e buxle ramosaripnasqe variànte si andre (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru); čhin o „Čačo ramosaripen” te na aven. Ramos minimum 3 grafeme. Šaj rodes vi numa palo than; vi e thanesqe istoriqe anava si andre (sar Salonta – Nagyszalonta). O judèco, e berša thaj so kerdilo tikňaren e rezultatura.",
     thCounty: "Judèco", thIndexed: "Indeksime registre", thNames: "Anava", thLastRun: "Palutno rodipen",
     thName: "Anav", thEvent: "So kerdilo", thDate: "Data", thPlace: "Than", thAct: "Akto · patrin", thRegister: "Registro", thImage: "Registrosqo imàžo", openRegister: "Putar o registro pe Arhivaqi sàjta", imageTitle: "Putar o imàžo {g} — kotor {b}, patrin {p} — ando Arhivaqo dikhavno",
@@ -408,7 +419,7 @@ const I18N = {
     lblName: "שם", phName: "לדוגמה Popescu Ion, Schöfer, Kovács", lblPlace: "מקום", phPlace: "לדוגמה Iași",
     lblCounty: "מחוז", allCounties: "כל המחוזות", lblEvent: "אירוע", evAll: "הכול", evB: "לידה", evM: "נישואים", evD: "פטירה", evO: "אחר",
     evEngagement: "אירוסין", evDivorce: "גירושין", evBaptism: "טבילה", evConfirmation: "קונפירמציה", evAdoption: "אימוץ", evVaccination: "חיסון", evTranscription: "העתקת רישום", evRecord: "פרוטוקול", evCorrection: "תיקון רישום", evExtract: "תמצית רישום",
-    lblFrom: "משנת", lblTo: "עד שנת", exact: "כתיב מדויק", csv: "הורדת CSV",
+    lblFrom: "משנת", lblTo: "עד שנת", exact: "כתיב מדויק", csv: "הורדת CSV", showMap: "הצגה על המפה", hideMap: "הסתרת המפה", mapEntries: "{n} רישומים", mapSearchPlace: "חיפוש רק במקום הזה", mapNote: "על המפה: {placed} מתוך {total} תוצאות, ב־{places} מקומות. המפה מציגה רק מקומות של פנקסים שיש להם מפתח IDX; אזור ריק יכול לנבוע מהיעדר מפתח, ולא מהיעדר השם.", mapUnplaced: "לא על המפה: {n} תוצאות מ־{m} מקומות (יישוב שנעלם, כתיב שלא זוהה או ללא קואורדינטות):", mapMore: " … ועוד {k}.", mapNoPlace: "(ללא מקום)", mapError: "לא ניתן לטעון את המפה ({e}).",
     hintNames: "כל מילה מתאימה לתחילת חלק מהשם, בלי להתחשב בסימנים דיאקריטיים. כתיבים חלופיים נפוצים כלולים (Ioan/Ion, Kovács/Covaci, Alexandru/Alecsandru); סמנו „כתיב מדויק” כדי להוציא אותם. השתמשו לפחות ב־3 אותיות לטיניות. אפשר לחפש גם לפי מקום בלבד; השמות ההיסטוריים של המקום כלולים (לדוגמה Salonta – Nagyszalonta). המחוז, השנים והאירוע מצמצמים את התוצאות.",
     thCounty: "מחוז", thIndexed: "פנקסים במפתח", thNames: "שמות", thLastRun: "סריקה אחרונה",
     thName: "שם", thEvent: "אירוע", thDate: "תאריך", thPlace: "מקום", thAct: "רישום · עמוד", thRegister: "פנקס", thImage: "סריקת הפנקס", openRegister: "פתיחת הפנקס באתר הארכיון", imageTitle: "פתיחת סריקה {g} — חלק {b}, עמוד {p} — במציג של הארכיון",
@@ -765,12 +776,17 @@ function renderProgress() {
   $("progress").hidden = false;
 }
 function queryKeys(text) { return [...new Set(words(text).map(variantKey))]; }
-let placesData = null, currentPlaceKeys = [];
+let placesData = null, placesJson = null, currentPlaceKeys = [];
+function loadPlacesJson() {
+  if (!placesJson) placesJson = fetch("data/places.json").then((response) => {
+    if (!response.ok) throw new Error(`places.json: HTTP ${response.status}`);
+    return response.json();
+  });
+  return placesJson;
+}
 async function loadPlaces() {
   if (!placesData) placesData = (async () => {
-    const response = await fetch("data/places.json");
-    if (!response.ok) throw new Error(`places.json: HTTP ${response.status}`);
-    const json = await response.json(), byName = new Map();
+    const json = await loadPlacesJson(), byName = new Map();
     for (const [qid, ro, county, other] of json.places) {
       const all = [ro, ...Object.values(other).flat()];
       for (const n of all) {
@@ -961,6 +977,8 @@ function updateStatus(suffix = "") {
     $("n-count").textContent += t("partialRegisters", { loaded: fmt(placeBatch.loaded), total: fmt(placeBatch.total) });
   if (suffix) $("n-count").textContent += suffix;
   $("n-csv").disabled = !nameMatches.length;
+  $("n-map-btn").disabled = !nameMatches.length && !mapOn;
+  refreshMap();
   const left = placeBatch && placeBatch.run === nameRun ? placeBatch.pending.length : 0;
   $("n-more-regs").hidden = !left;
   if (left) $("n-more-regs").textContent = t("moreRegisters", { n: fmt(Math.min(MAX_REGISTERS, left)), left: fmt(left) });
@@ -1047,6 +1065,124 @@ $("n-back").onclick = () => { browseId = null; runNames(); };
 $("n-more").onclick = () => moreNames(null);
 $("n-csv").onclick = () => csv("stare-civila-names.csv", [["name", "place", "event", "date", "year", "act", "page", "image", "county", "call_number", "register_title", "record_url"],
   ...nameMatches.map(row => { const reg = byId.get(row[0]); return [row[1], row[2], row[3], row[4], row[5], row[6], row[7], row[8], reg ? data.counties[reg.c].name : "", reg ? reg.call : "", reg ? reg.title : "", recordUrl(row[0])]; })]);
+
+/* ---------- map of the result places ---------- */
+// BEGIN placeMatch — keep tests/place_match.test.mjs in step
+const PLACE_PREFIX = /^(?:comuna|com|orasul|oras|municipiul|mun|satul|sat|localitatea)\s+/;
+function placeKey(text) {
+  return String(text).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[-–.'’]/g, " ").replace(/\s+/g, " ").trim().replace(PLACE_PREFIX, "").trim();
+}
+function buildPlaceIndex(places) {
+  // Settlements with coordinates, by county + any of their names, and by name alone.
+  const inCounty = new Map(), any = new Map();
+  for (const [qid, ro, county, other, coord] of places) {
+    if (!coord) continue;
+    const place = { qid, ro, county, coord };
+    for (const name of [ro, ...Object.values(other || {}).flat()]) {
+      const key = placeKey(name);
+      if (!key) continue;
+      if (!inCounty.has(`${county}|${key}`)) inCounty.set(`${county}|${key}`, place);
+      const list = any.get(key) || [];
+      if (!list.includes(place)) list.push(place);
+      any.set(key, list);
+    }
+  }
+  return { inCounty, any };
+}
+function matchPlace(index, raw, county) {
+  // An IDX place ("Comuna Botoșani", "Apoșul (Apoșdorf)") -> a settlement: first in the
+  // register's county, else a name that only one settlement in Romania has; else null.
+  const parts = String(raw).split(/[(),;/]/).map(placeKey).filter(Boolean);
+  for (const key of parts) { const place = index.inCounty.get(`${county}|${key}`); if (place) return place; }
+  for (const key of parts) { const list = index.any.get(key); if (list && list.length === 1) return list[0]; }
+  return null;
+}
+// END placeMatch
+let mapOn = false, leafletMap = null, mapLayer = null, leafletReady = null, placeIndex = null, mapRun = 0;
+function loadLeaflet() {
+  // Leaflet is served from this site; map images come from OpenStreetMap, only once the map is opened.
+  if (!leafletReady) leafletReady = new Promise((resolve, reject) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "vendor/leaflet/leaflet.css"; document.head.append(css);
+    const script = document.createElement("script"); script.src = "vendor/leaflet/leaflet.js";
+    script.onload = resolve; script.onerror = () => reject(new Error("leaflet.js")); document.head.append(script);
+  });
+  return leafletReady;
+}
+const countyLabelByName = (name) => { const i = data.counties.findIndex(c => c.name === name); return i >= 0 ? countyName(i) : name; };
+async function refreshMap() {
+  if (!mapOn) return;
+  const run = ++mapRun, rows = nameMatches;
+  try {
+    await loadLeaflet();
+    if (!placeIndex) placeIndex = buildPlaceIndex((await loadPlacesJson()).places);
+  } catch (error) { $("n-map-note").textContent = t("mapError", { e: error.message }); return; }
+  if (run !== mapRun || !mapOn) return;
+  if (!leafletMap) {
+    leafletMap = L.map("n-map", { scrollWheelZoom: false }).setView([45.9, 24.9], 6);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>',
+    }).addTo(leafletMap);
+    mapLayer = L.layerGroup().addTo(leafletMap);
+  }
+  leafletMap.invalidateSize();
+  // Count the results per settlement; keep the IDX places that can't be placed.
+  const placed = new Map(), unplaced = new Map(), cache = new Map();
+  let unplacedEntries = 0;
+  for (const row of rows) {
+    const reg = byId.get(row[0]), county = reg ? data.counties[reg.c].name : "", raw = row[2] || "";
+    const key = `${county}|${raw}`;
+    if (!cache.has(key)) cache.set(key, raw ? matchPlace(placeIndex, raw, county) : null);
+    const place = cache.get(key);
+    if (place) { const g = placed.get(place.qid) || { place, n: 0 }; g.n++; placed.set(place.qid, g); }
+    else { unplacedEntries++; const label = raw || t("mapNoPlace"); unplaced.set(label, (unplaced.get(label) || 0) + 1); }
+  }
+  mapLayer.clearLayers();
+  const color = getComputedStyle(document.documentElement).getPropertyValue("--blue").trim() || "#165d87";
+  const bounds = [];
+  // Circle area proportional to the number of entries, the largest 20 px across in radius.
+  const groups = [...placed.values()].sort((a, b) => b.n - a.n), most = groups.length ? groups[0].n : 1;
+  for (const { place, n } of groups) {
+    const circle = L.circleMarker(place.coord, { radius: 3 + 17 * Math.sqrt(n / most), color, weight: 1, fillColor: color, fillOpacity: 0.3 });
+    circle.bindTooltip(`${place.ro} · ${fmt(n)}`);
+    const box = document.createElement("div");
+    const title = document.createElement("strong"); title.textContent = place.ro;
+    const meta = document.createElement("div"); meta.textContent = `${countyLabelByName(place.county)} · ${t("mapEntries", { n: fmt(n) })}`;
+    const go = button(t("mapSearchPlace"), () => {
+      $("n-place").value = place.ro;
+      const ci = data.counties.findIndex(c => c.name === place.county);
+      if (ci >= 0) $("n-county").value = String(ci);
+      browseId = null; runNames();
+    });
+    box.append(title, meta, go);
+    circle.bindPopup(box);
+    mapLayer.addLayer(circle);
+    bounds.push(place.coord);
+  }
+  if (bounds.length) leafletMap.fitBounds(bounds, { padding: [24, 24], maxZoom: 10 });
+  else leafletMap.setView([45.9, 24.9], 6);
+  $("n-map-note").textContent = t("mapNote", { placed: fmt(rows.length - unplacedEntries), total: fmt(rows.length), places: fmt(placed.size) });
+  const list = $("n-map-unplaced"); list.replaceChildren();
+  if (unplacedEntries) {
+    list.append(t("mapUnplaced", { n: fmt(unplacedEntries), m: fmt(unplaced.size) }) + " ");
+    const top = [...unplaced.entries()].sort((a, b) => b[1] - a[1]);
+    top.slice(0, 20).forEach(([name, n], i) => {
+      const span = document.createElement("span"); span.className = "u"; span.dir = "auto";
+      span.textContent = `${name} (${fmt(n)})`;
+      list.append(i ? " · " : "", span);
+    });
+    if (top.length > 20) list.append(t("mapMore", { k: fmt(top.length - 20) }));
+  }
+}
+function setMap(on) {
+  mapOn = on;
+  $("n-map-wrap").hidden = !on;
+  const btn = $("n-map-btn");
+  btn.setAttribute("aria-pressed", String(on));
+  btn.dataset.i18n = on ? "hideMap" : "showMap"; btn.textContent = t(btn.dataset.i18n);
+  if (on) refreshMap();
+}
+$("n-map-btn").onclick = () => setMap(!mapOn);
 
 /* ---------- wiring ---------- */
 function debounce(fn) { let timer; return () => { clearTimeout(timer); timer = setTimeout(fn, 250); }; }
